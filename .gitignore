@@ -1,0 +1,16 @@
+.DS_Store
+__pycache__/
+*.pyc
+*.log
+*.bin
+.env*
+*.pem
+*.key
+*.pcap*
+*.csv
+local_config.h
+ensaios/
+*.png
+*.zip
+intelbras_mfr_*.json
+fingerprints-v1.json
