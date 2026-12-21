@@ -1,6 +1,23 @@
 # MFR 7000 driver
 
-**Base pré-multiplexação • 18/12/2026 • MFR 7000 LC0001.** Driver experimental independente. Python 3.9+ para observações e sessão efêmera. Node.js 26 para as operações gerenciadas. Depende de transporte confiável fornecido pelo integrador. O [contrato v1](managed/README.md) lista 25 operações de software.
+Driver experimental independente para a MFR 7000 LC0001. Requer Python 3.9+ para observações e sessão efêmera, Node.js 26 para as operações gerenciadas e um transporte fornecido pelo integrador. O [contrato v1](managed/README.md) lista 25 operações de software.
+
+## Histórico experimental v1
+
+Na [RC26 do coordenador](https://github.com/Bezouro/esp32-classic-zigbee/blob/main/docs/rc26.md), use `python3 tools/prepare-rc26.py --rev3 --history-adapter ../mfr7000-driver/mfr_history.h` na raiz do coordenador depois de gerar a configuração local. O script instala o adaptador e as definições de histórico. As instruções manuais abaixo atendem outras compilações compatíveis.
+
+O adaptador é opcional e requer um coordenador compatível com o histórico v1, como a compilação experimental RC26. Coloque [mfr_history.h](mfr_history.h) no caminho de inclusão do firmware. Habilite o histórico no perfil persistente e escolha a capacidade conforme a RAM disponível. O exemplo reserva 1.024 registros.
+
+```c
+#define LOCAL_HISTORY_SIZE 1024
+#define LOCAL_HISTORY_ADAPTER "mfr_history.h"
+```
+
+No host, [`mfr_history.label(item.detail)`](mfr_history.py) traduz os códigos reconhecidos e devolve `None` quando não há resumo. Um registro pode indicar posição do mecanismo, método, alerta de porta aberta, diagnóstico RX24 ou RX05 ou bateria. O acionamento interno não distingue giro de botão. RX05/13 não comprova fechamento. A bateria RX05 é uma hipótese, separada do atributo ZCL. Os resumos omitem credenciais, referências individuais e corpos de mensagens.
+
+Em bancada, foi possível recuperar a leitura de bateria ZCL após a desconexão do monitor. Reiniciar o coordenador limpa o histórico em RAM. Vários registros podem descrever um único acionamento. Mantenha o histórico separado do estado ao vivo.
+
+## Cobertura do driver
 
 | Situação | Evidência e limites |
 |---|---|
@@ -13,7 +30,7 @@
 
 Amostras funcionais pequenas. Sem garantia estatística, de segurança ou de disponibilidade. O aceite de transporte não comprova movimento. Use rede de laboratório. O armazenamento gerenciado contém material de acesso em texto claro e deve permanecer fora do repositório, com permissões privadas.
 
-**Verificação.** Execute `python3 -B -m unittest` (26 testes) e `node --test managed/test_adapter.mjs` (5 testes). Os testes sintéticos não enviam tráfego à fechadura. Código de [intelbras-mfr](https://github.com/redddcyclone/intelbras-mfr/tree/7a6ce02c40ab2cf2ea1653eb25f397066f3f9378) em managed/vendor sob Apache-2.0, com LICENSE, NOTICE e THIRD_PARTY.md. A adaptação da persistência está marcada no arquivo alterado.
+**Verificação offline.** Execute `python3 -B -m unittest` e `node --test managed/test_adapter.mjs`. O teste do adaptador de histórico compila uma amostra sintética com `cc`. Os testes não enviam tráfego à fechadura. Código de [intelbras-mfr](https://github.com/redddcyclone/intelbras-mfr/tree/7a6ce02c40ab2cf2ea1653eb25f397066f3f9378) em managed/vendor sob Apache-2.0, com LICENSE, NOTICE e THIRD_PARTY.md. A adaptação da persistência está marcada no arquivo alterado.
 
 ## Referência técnica
 
@@ -21,7 +38,7 @@ Standalone Python 3.9+ device profile with a separate experimental remote sessio
 
 The host owns discovery, authentication, device selection, delivery, parsing and retries. Instantiate one MFR7000 per device. Call request("lock") or request("battery") to obtain a standard HA Read Attributes descriptor. Supply validated values from the same device to update(endpoint, cluster, attribute, data_type, value). A None state means no valid measurement. Battery units are half-percent. Lock state does not indicate whether the door is open or closed.
 
-The assumed endpoint is 1, based on the [community report for LC0001 / REXENSE](https://github.com/Koenkk/zigbee2mqtt/issues/31012). Validate the descriptor on each model. No remote actuation, credentials, proprietary commands or hub-specific pairing procedures are implemented. Run python3 -m unittest for synthetic tests.
+The assumed endpoint is 1, based on the [community report for LC0001 / REXENSE](https://github.com/Koenkk/zigbee2mqtt/issues/31012). Validate the descriptor on each model. The standard attribute reader is independent of the optional LC0001 session and managed operations described below.
 
 Bench observation on one module confirmed endpoint 1 for both attributes. The battery report and a later read may differ. This driver preserves the latest valid value and makes no estimate of physical charge. Network timeouts, parent polling and APS acknowledgements belong to the coordinator.
 
@@ -33,7 +50,7 @@ events.interpret accepts verified, already decoded application messages with the
 
 For the separate plaintext MFR 7000 variant, interpret_plain expects the complete network-verified application payload including its leading sequence byte and no trailer. No fallback between formats is attempted. Field widths and types remain hypotheses for a new unit pending local verification.
 
-Hosts should call interpret_plain on verified unicast profile 0 cluster 4000 endpoint 0 messages. Handle, mechanism and access method mappings remain experimental. The decoder never assigns a personal identity and cannot infer physical closure. Only synthetic event bodies have been verified so far.
+Hosts should call interpret_plain on verified unicast profile 0 cluster 4000 endpoint 0 messages. Handle, mechanism and access method mappings remain experimental. The decoder never assigns a personal identity and cannot infer physical closure. The tests use synthetic event bodies. Field observations cover one unit.
 
 DP07 is exposed as internal_actuation. The legacy inside_handle flag is retained for compatibility. The same category appeared for a button and a mechanical turn on one unit. Do not infer the control used or the physical door position.
 
